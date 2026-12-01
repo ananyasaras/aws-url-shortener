@@ -5,12 +5,20 @@ CDN edge layer, least-privilege IAM, and real observability — the pieces
 that separate a toy project from something you'd actually run.
 
 ## Architecture
-
-```
-Client → CloudFront (CDN, caching, TLS) → API Gateway → Lambda (Python) → DynamoDB
-                                                              │
-                                                       CloudWatch (logs,
-                                                       alarms, dashboard)
+```mermaid
+flowchart LR
+    Client([Client]) -->|HTTPS| CF[CloudFront<br/>CDN + cache policy]
+    CF --> APIGW[API Gateway]
+    APIGW -->|POST /shorten| CREATE[CreateUrlFunction<br/>Lambda]
+    APIGW -->|GET /shortCode| REDIR[RedirectFunction<br/>Lambda]
+    CREATE -->|write-only policy| DDB[(DynamoDB<br/>TTL + PITR + encryption)]
+    REDIR -->|read policy| DDB
+    CF -.->|access logs| S3[(S3 logs bucket)]
+    CREATE -.-> CW[CloudWatch<br/>logs + dashboard]
+    REDIR -.-> CW
+    APIGW -.->|access logs| CW
+    CW -->|3 alarms: errors, throttles, 5xx| SNS[SNS topic]
+    SNS --> EMAIL([Email alert])
 ```
 
 - **POST /shorten** → `CreateUrlFunction` writes a new short code to DynamoDB
